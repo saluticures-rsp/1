@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>App Hàbits Saludables</title>
+  <script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+  <script>
+    (function(){
+      emailjs.init("TEU_PUBLIC_KEY"); // <-- Posa la teva Public Key aquí
+    })();
+  </script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    .habit-circle {
+      width: 50px; height: 50px; border: 2px solid black; border-radius: 50%;
+      display: inline-flex; justify-content: center; align-items: center;
+      margin: 5px; background: white; cursor: pointer;
+    }
+    .habit-circle.active { background: black; }
+    .arrow { font-size: 30px; cursor: pointer; margin: 0 10px; user-select:none; }
+    .pdf-box { border: 1px solid #ccc; padding: 10px; border-radius: 10px;
+      display: flex; align-items: center; margin: 10px 0; cursor:pointer; }
+    .pdf-box i { font-size: 24px; margin-right: 10px; }
+    .popup { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: white; padding: 20px; border: 2px solid black; border-radius: 10px; z-index:1001; }
+    .popup.active { display: block; }
+    .overlay { display:none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000;}
+    .overlay.active { display:block; }
+    .btn { cursor:pointer; padding:8px 12px; border:none; border-radius:5px; margin:5px; }
+    .btn-reset { background:#f55; color:white; }
+    .btn-close { background:#aaa; color:white; }
+    .send-btn { font-size: 40px; cursor:pointer; margin-top:20px; display:inline-block; }
+  </style>
+</head>
+<body>
+  <!-- Pantalla login -->
+  <div id="login-screen">
+    <h2>Introdueix el teu codi i email</h2>
+    <input type="text" id="userCode" placeholder="Codi"><br><br>
+    <input type="email" id="userEmail" placeholder="Email"><br><br>
+    <button onclick="enterApp()">Entrar</button>
+  </div>
+
+  <!-- Pantalla principal -->
+  <div id="app-screen" style="display:none;">
+    <h2 id="current-date"></h2>
+    <div>
+      <span class="arrow" onclick="prevDay()">&#9650;</span>
+      <span class="arrow" onclick="nextDay()">&#9660;</span>
+    </div>
+
+    <h3>Hàbits</h3>
+    <div id="habits"></div>
+
+    <h3>Exercicis</h3>
+    <div class="pdf-box" onclick="openPDF('pdf-propioceptiu.pdf')"><i>💪</i>Propiocetiu</div>
+    <div class="pdf-box" onclick="openPDF('pdf-forca.pdf')"><i>💪</i>Força</div>
+    <div class="pdf-box" onclick="openPDF('pdf-extra.pdf')"><i>💪</i>Extra</div>
+
+    <h3>Salut</h3>
+    <div class="pdf-box" onclick="openTAPopup()"><i>🩺</i>Mesura la TA</div>
+
+    <span class="send-btn" onclick="sendEmail()">✉️</span>
+    <br>
+    <button class="btn btn-reset" onclick="confirmReset()">Reiniciar</button>
+  </div>
+
+  <!-- Popup TA -->
+  <div id="overlay" class="overlay"></div>
+  <div id="ta-popup" class="popup">
+    <h3>Introdueix la teva TA</h3>
+    <input type="number" id="ta-sis" placeholder="Sistòlica"><br><br>
+    <input type="number" id="ta-dia" placeholder="Diastòlica"><br><br>
+    <input type="number" id="ta-puls" placeholder="Puls"><br><br>
+    <button class="btn btn-close" onclick="closeTAPopup()">Tancar</button>
+  </div>
+
+  <script>
+    let currentDate = new Date();
+    let habitsData = {};  // Guardem hàbits
+    let taData = {};      // Guardem TA per dia
+    const habitNames = ["Exercici","Prendre medicació","Menjar 5 fruites o verdures","Caminar 8000 passes"];
+
+    function enterApp(){
+      document.getElementById("login-screen").style.display="none";
+      document.getElementById("app-screen").style.display="block";
+      renderDate();
+    }
+
+    function renderDate(){
+      document.getElementById("current-date").innerText = currentDate.toDateString();
+      renderHabits();
+    }
+
+    function prevDay(){ currentDate.setDate(currentDate.getDate()-1); renderDate(); }
+    function nextDay(){ currentDate.setDate(currentDate.getDate()+1); renderDate(); }
+
+    function renderHabits(){
+      const container = document.getElementById("habits");
+      container.innerHTML = "";
+      const dayKey = currentDate.toDateString();
+      if(!habitsData[dayKey]) habitsData[dayKey] = [false,false,false,false];
+
+      habitsData[dayKey].forEach((active,i)=>{
+        const circle = document.createElement("div");
+        circle.className="habit-circle"+(active?" active":"");
+        circle.onclick=()=>{ habitsData[dayKey][i]=!habitsData[dayKey][i]; renderHabits(); };
+        container.appendChild(circle);
+
+        const label = document.createElement("span");
+        label.style.marginLeft="10px";
+        label.innerText = habitNames[i];
+        container.appendChild(label);
+        container.appendChild(document.createElement("br"));
+      });
+    }
+
+    function openPDF(file){
+      window.open(file,"_blank");
+    }
+
+    function openTAPopup(){
+      document.getElementById("overlay").classList.add("active");
+      document.getElementById("ta-popup").classList.add("active");
+    }
+    function closeTAPopup(){
+      document.getElementById("overlay").classList.remove("active");
+      document.getElementById("ta-popup").classList.remove("active");
+      const dayKey = currentDate.toDateString();
+      taData[dayKey] = {
+        sistolica: document.getElementById("ta-sis").value,
+        diastolica: document.getElementById("ta-dia").value,
+        puls: document.getElementById("ta-puls").value
+      };
+    }
+
+    function confirmReset(){
+      if(confirm("Realment vols reiniciar i perdre totes les dades?")){
+        resetApp();
+      }
+    }
+
+    function resetApp(){
+      habitsData={};
+      taData={};
+      document.getElementById("userCode").value="";
+      document.getElementById("userEmail").value="";
+      document.getElementById("ta-sis").value="";
+      document.getElementById("ta-dia").value="";
+      document.getElementById("ta-puls").value="";
+      document.getElementById("login-screen").style.display="block";
+      document.getElementById("app-screen").style.display="none";
+    }
+
+    function sendEmail(){
+      const email = document.getElementById("userEmail").value;
+      const code = document.getElementById("userCode").value;
+      let today = new Date();
+      let habitsText = "";
+
+      for(let i=0;i<14;i++){
+        let d=new Date(today);
+        d.setDate(today.getDate()-i);
+        const dayKey = d.toDateString();
+        if(habitsData[dayKey]){
+          habitsText += dayKey + ":\n";
+          habitsData[dayKey].forEach((active,index)=>{
+            habitsText += `  ${habitNames[index]}: ${active?"✔":"✖"}\n`;
+          });
+          if(taData[dayKey]){
+            habitsText += `  TA: ${taData[dayKey].sistolica}/${taData[dayKey].diastolica} Puls: ${taData[dayKey].puls}\n`;
+          }
+          habitsText += "\n";
+        }
+      }
+
+      emailjs.send("TEU_SERVICE_ID","TEU_TEMPLATE_ID",{
+        email: email,
+        code: code,
+        habits: habitsText
+      }).then(()=>{ alert("Enviat correctament!"); })
+        .catch(err=>{ alert("Error enviant: "+JSON.stringify(err)); });
+    }
+
+    renderDate();
+  </script>
+</body>
+</html>
